@@ -1,11 +1,102 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-  <meta charset="UTF-8">
-  <title>Secret Sigil Campus Map</title>
+  <meta charset="utf-8"/>
+  <title>Campus Scavenger Hunt</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    body, html { margin:0; padding:0; height:100%; }
+    #map { height:100%; width:100%; }
+    #qr-container {
+      position:absolute; top:10px; left:10px; z-index:1000;
+      background:white; padding:10px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.2);
+      display:none;
+    }
+    #menu {
+      position:absolute; top:10px; right:10px; z-index:1000;
+      background:white; padding:10px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.2);
+    }
+  </style>
 </head>
 <body>
-  <h1>Hello from Secret Sigil </h1>
-  <p>If you can see this, your GitHub Pages is working!</p>
+  <div id="map"></div>
+  <div id="menu">
+    <button onclick="startQR()">Scan QR</button>
+    <button onclick="revealStart()">Reveal Start</button>
+  </div>
+  <div id="qr-container">
+    <div id="reader" style="width:250px"></div>
+    <button onclick="stopQR()">Close</button>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+  <script>
+  // ---- MAP INIT ----
+  const map = L.map('map').setView([-33.957, 18.46], 16); // <-- change to your campus center coords
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+  // fog layer
+  const outer = [[90,-180],[90,180],[-90,180],[-90,-180]];
+  let holes = [];
+  let fog = L.polygon([outer].concat(holes), {
+    color:'#000', fillOpacity:0.75, interactive:false
+  }).addTo(map);
+
+  function circleLatLngs(center, radiusMeters, points=32){
+    const latlngs=[];
+    const R=6378137, lat=center[0]*Math.PI/180, lng=center[1]*Math.PI/180;
+    for(let i=0;i<points;i++){
+      const ang=(i/points)*2*Math.PI, d=radiusMeters;
+      const lat2=Math.asin(Math.sin(lat)*Math.cos(d/R)+Math.cos(lat)*Math.sin(d/R)*Math.cos(ang));
+      const lng2=lng+Math.atan2(Math.sin(ang)*Math.sin(d/R)*Math.cos(lat), Math.cos(d/R)-Math.sin(lat)*Math.sin(lat2));
+      latlngs.push([lat2*180/Math.PI,lng2*180/Math.PI]);
+    }
+    return latlngs;
+  }
+
+  function revealArea(center,radius){
+    holes.push(circleLatLngs(center,radius));
+    map.removeLayer(fog);
+    fog = L.polygon([outer].concat(holes), {color:'#000', fillOpacity:0.75}).addTo(map);
+  }
+
+  // ---- PLAYER MARKER ----
+  let playerMarker = L.marker([-33.957,18.46]).addTo(map);
+  if(navigator.geolocation){
+    navigator.geolocation.watchPosition(pos=>{
+      const lat=pos.coords.latitude, lng=pos.coords.longitude;
+      playerMarker.setLatLng([lat,lng]);
+      // optional: auto reveal around player
+      revealArea([lat,lng],30);
+    });
+  }
+
+  // ---- QR SCANNER ----
+  let qrScanner=null;
+  function startQR(){
+    document.getElementById("qr-container").style.display="block";
+    qrScanner = new Html5Qrcode("reader");
+    qrScanner.start({facingMode:"environment"},{fps:10,qrbox:200},
+      msg=>{
+        alert("QR Found: "+msg);
+        // Example: if QR matches "START", reveal special area
+        if(msg==="START"){ revealArea([-33.957,18.46],50); }
+        stopQR();
+      }
+    );
+  }
+  function stopQR(){
+    if(qrScanner){ qrScanner.stop().then(()=>qrScanner.clear()); }
+    document.getElementById("qr-container").style.display="none";
+  }
+
+  // ---- DEMO: manual reveal button ----
+  function revealStart(){
+    revealArea([-33.957,18.46],50);
+  }
+  </script>
 </body>
 </html>
